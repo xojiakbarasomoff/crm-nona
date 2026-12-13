@@ -122,3 +122,22 @@ describe('статус из настроек у лида', () => {
     expect((await setStatus(mgr, lead.id, {})).status).toBe(422);
   });
 });
+
+describe('панель: быстрый фильтр по статусу из настроек («Думает»)', () => {
+  it('показывает все лиды с этим статусом без учёта периода; менеджер видит только свои', async () => {
+    const s = await createStatus(uniq('Думает'), 'orange');
+    const lead = await mgrLead();
+    await setStatus(mgr, lead.id, { customStatusId: s.id });
+    // Период в далёком прошлом — лид всё равно найден, потому что фильтр по статусу не ограничен датами.
+    const r = await admin.get(`/api/v1/dashboard/leads?from=2020-01-01&to=2020-01-02&customStatusId=${s.id}`);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.total).toBe(1);
+    expect(r.body.items[0]).toMatchObject({ id: lead.id, customStatusId: s.id });
+    // Без статуса тот же период лида не показывает.
+    const plain = (await admin.get('/api/v1/dashboard/leads?from=2020-01-01&to=2020-01-02')).body.items as Array<{ id: string }>;
+    expect(plain.some((l) => l.id === lead.id)).toBe(false);
+    expect((await mgr.get(`/api/v1/dashboard/leads?from=2020-01-01&to=2020-01-02&customStatusId=${s.id}`)).body.total).toBe(1);
+    const other = await login(app, 'menejer.b@demo.local').catch(() => null);
+    if (other) expect((await other.get(`/api/v1/dashboard/leads?from=2020-01-01&to=2020-01-02&customStatusId=${s.id}`)).body.total).toBe(0);
+  });
+});

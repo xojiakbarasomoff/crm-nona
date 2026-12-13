@@ -415,3 +415,7 @@ fieldset.plain > .field { margin-bottom: 14px; }
 .row-edit input { flex: 1 1 140px; min-width: 0; }
 .row-edit .btn.small { margin-left: 0; }
 .status-new > .btn { align-self: end; justify-self: start; }
+/* Быстрый фильтр по статусам из настроек («Думает» и т.п.) в «Лиды за период». */
+.status-quick { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.status-quick .badge { border: 2px solid transparent; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 600; }
+.status-quick .badge.active { border-color: currentColor; }

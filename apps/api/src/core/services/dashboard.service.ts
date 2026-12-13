@@ -48,6 +48,8 @@ export interface DashboardFilters {
   tourOperatorId?: string;
   /** «Только из рекламы» — faqat lidlar jadvali uchun. */
   fromAd?: 'true';
+  /** Status из настроек — faqat lidlar jadvali uchun; berilsa sana oralig'i qo'llanmaydi. */
+  customStatusId?: string;
   /** Faqat shu valyutadagi summalar. */
   currency?: string;
   bucket: Bucket;
@@ -126,7 +128,7 @@ export class DashboardService {
     const company = await this.d.prisma.company.findUniqueOrThrow({ where: { id: actor.companyId } });
     if (f.from > f.to) throw unprocessable('DATE_RANGE_INVALID', 'Дата начала не может быть позже даты окончания', { from: 'after_to' });
     const { start, end } = companyDateRangeToUtc(f.from, f.to, company.timezone);
-    const where: Prisma.LeadWhereInput = { ...this.leadScope(actor, f), createdAt: { gte: start, lt: end }, ...(f.fromAd ? { OR: [{ adReferralAt: { not: null } }, { firstSource: { in: channelsOfSourceGroup('ADS') as Channel[] } }] } : {}) };
+    const where: Prisma.LeadWhereInput = { ...this.leadScope(actor, f), ...(f.customStatusId ? { customStatusId: f.customStatusId } : { createdAt: { gte: start, lt: end } }), ...(f.fromAd ? { OR: [{ adReferralAt: { not: null } }, { firstSource: { in: channelsOfSourceGroup('ADS') as Channel[] } }] } : {}) };
     const [total, rows] = await Promise.all([this.d.prisma.lead.count({ where }), this.d.prisma.lead.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true, name: true, stage: true, customStatusId: true, firstSource: true, ownerId: true, createdAt: true, contactId: true, adReferralAt: true } })]);
     const contacts = await this.d.prisma.contact.findMany({ where: { companyId: actor.companyId, id: { in: [...new Set(rows.map((r) => r.contactId))] } }, select: { id: true, fullName: true, instagramUsername: true, telegramUsername: true } });
     const byId = new Map(contacts.map((c) => [c.id, c]));
