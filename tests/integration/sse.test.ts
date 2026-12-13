@@ -55,9 +55,10 @@ async function collect(s: Session, ms: number, during: () => Promise<void>): Pro
 
 describe('SSE respects object-level access (AC12)', () => {
   it('only the owner (and heads) receive a lead change; access follows owner changes', async () => {
-    const lead = await newLead(app, core);
-    const owner = await core.deps.prisma.user.findUniqueOrThrow({ where: { id: lead.ownerId! } });
-    const other = await core.deps.prisma.user.findFirstOrThrow({ where: { role: 'MANAGER', id: { not: owner.id }, email: { endsWith: '@demo.local' } } });
+    // Egasi aniq demo-menejer: avtomatik taqsimot lidni boshqa testlar yaratgan (paroli boshqa) menejerga berishi mumkin.
+    const owner = await core.deps.prisma.user.findUniqueOrThrow({ where: { email: 'menejer.a@demo.local' } });
+    const lead = await core.deps.prisma.lead.update({ where: { id: (await newLead(app, core)).id }, data: { ownerId: owner.id } });
+    const other = await core.deps.prisma.user.findFirstOrThrow({ where: { role: 'MANAGER', status: 'active', id: { not: owner.id }, email: { endsWith: '@demo.local' } } });
     const sOwner = await login(app, owner.email);
     const sOther = await login(app, other.email);
     const sHead = await login(app, 'admin2@demo.local');
