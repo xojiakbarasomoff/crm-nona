@@ -102,7 +102,7 @@ export class SalesController {
   @Patch('leads/:id/status')
   async status(@Actor() actor: UserActor, @Param('id', uuid) id: string, @Body() body: unknown, @Res() res: Response) {
     const input = parse(LeadStatusSchema, body);
-    send(res, 200, await this.core.leads.changeStatus(actor, id, input.version, input.status));
+    send(res, 200, await this.core.leads.changeStatus(actor, id, input.version, { status: input.status, customStatusId: input.customStatusId }));
   }
 
   /** Тип лида и заметка (доступно и Пользователю в своих лидах). */

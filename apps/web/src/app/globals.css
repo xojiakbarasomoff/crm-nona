@@ -114,6 +114,15 @@ textarea { min-height: 80px; }
 .badge.bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad-line); }
 .badge.info { background: var(--pink-100); color: var(--bordo-700); }
 .badge.blue { background: #e3eefc; color: #1f5fae; }
+/* Статусы из настроек: цвет выбирает администратор. */
+.c-green { background: #e6f3ec; color: #2f7d5b; }
+.c-blue { background: #e3eefc; color: #1f5fae; }
+.c-teal { background: #dff4f2; color: #0f766e; }
+.c-purple { background: #efe7fb; color: #6b3fb5; }
+.c-pink { background: #fde7f0; color: #b4236a; }
+.c-orange { background: #ffeedd; color: #b45309; }
+.c-red { background: #ffe4e1; color: #c0392b; }
+.c-gray { background: #eeeceb; color: #5b4a4e; }
 .badge.cancel { background: var(--cancel-bg); color: var(--cancel); }
 
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -405,3 +414,4 @@ fieldset.plain > .field { margin-bottom: 14px; }
 .row-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .row-edit input { flex: 1 1 140px; min-width: 0; }
 .row-edit .btn.small { margin-left: 0; }
+.status-new > .btn { align-self: end; justify-self: start; }

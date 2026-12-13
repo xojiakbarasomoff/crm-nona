@@ -34,6 +34,7 @@ export default function SettingsPage() {
         {(
           [
             ['/suppliers', 'suppliers', 'Туроператоры', 'Список туроператоров для блока «Продажа»'],
+            ['/statuses', 'leads', 'Статусы', 'Свои статусы лидов: название и цвет'],
             ['/users', 'users', 'Пользователи', 'Сотрудники, роли, доступ к себестоимости'],
             ['/integrations', 'integrations', 'Интеграции', 'Instagram Direct и рекламные формы'],
           ] as Array<[string, IconName, string, string]>

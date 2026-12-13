@@ -25,6 +25,8 @@ export type Capability =
   | 'suppliers.manage'
   /** Работа с клиентом: статус, продажа, напоминание о вылете, ответ в Instagram. */
   | 'leads.work'
+  /** Lid statuslari ma'lumotnomasi («Настройки → Статусы»): qo'shish, nomi/rangi, arxivlash. Faqat administrator. */
+  | 'lead_statuses.manage'
   /** Tannarx (net price), foyda va yetkazib beruvchi qaytarimlarini ko‘rish/kiritish. Administratorda standart; menejerga administrator shaxsiy yoqadi. */
   | 'finance.cost.view';
 
@@ -46,6 +48,7 @@ const MATRIX: Record<Role, ReadonlySet<Capability>> = {
     'suppliers.manage',
     'finance.cost.view',
     'leads.work',
+    'lead_statuses.manage',
   ]),
   MANAGER: new Set<Capability>(['audit.read_own', 'leads.work']),
   /**

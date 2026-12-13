@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type MouseEvent } from 'react';
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE, LEAD_TYPE_LABELS, SOURCE_GROUP_LABELS, fmtDateTime, rememberLeadsQuery, sourceGroupOf, statusOfStage, useApi } from '../../../lib/api';
-import { Async, Badge, Field, InstagramIconLink, Initials, TargetBadge } from '../../../components/ui';
+import { LEAD_STATUS_LABELS, LEAD_TYPE_LABELS, SOURCE_GROUP_LABELS, fmtDateTime, rememberLeadsQuery, sourceGroupOf, useApi, useLeadStatuses } from '../../../lib/api';
+import { Async, Badge, Field, InstagramIconLink, Initials, LeadStatusBadge, TargetBadge } from '../../../components/ui';
 import { NewLeadForm } from '../../../components/manual-lead';
 import { canDo, useMe } from '../../../components/shell';
 
@@ -12,6 +12,7 @@ interface LeadRow {
   id: string;
   name: string;
   stage: string;
+  customStatusId?: string | null;
   leadType: string;
   firstSource: string;
   createdAt: string;
@@ -51,8 +52,14 @@ export default function LeadsPage() {
     setCursor(undefined);
     setF((s) => ({ ...(s ?? EMPTY), [k]: v }));
   };
-  const q = new URLSearchParams({ limit: '50', ...Object.fromEntries(Object.entries(f ?? {}).filter(([, v]) => v)), ...(cursor ? { cursor } : {}) });
+  // Статус из настроек хранится в фильтре как «c:<id>» и уходит на сервер как customStatusId.
+  const apiFilters = Object.entries(f ?? {})
+    .filter(([, v]) => v)
+    .map(([k, v]) => (k === 'status' && v.startsWith('c:') ? ['customStatusId', v.slice(2)] : [k, v]));
+  const q = new URLSearchParams({ limit: '50', ...Object.fromEntries(apiFilters), ...(cursor ? { cursor } : {}) });
   const state = useApi<{ items: LeadRow[]; nextCursor: string | null }>(f ? `/api/v1/leads?${q}` : null);
+  const statuses = useLeadStatuses();
+  const statusOptions: Record<string, string> = { ...LEAD_STATUS_LABELS, ...Object.fromEntries((statuses.data?.items ?? []).filter((s) => s.status === 'active').map((s) => [`c:${s.id}`, s.name])) };
   const team = useApi<{ items: Array<{ id: string; fullName: string }> }>('/api/v1/team');
   const name = (id: string | null) => team.data?.items.find((u) => u.id === id)?.fullName ?? (id ? '—' : 'Не назначен');
   // Вся строка открывает карточку; ссылки внутри строки (Instagram) работают сами по себе.
@@ -73,7 +80,7 @@ export default function LeadsPage() {
       <section className="card filters" aria-label="Фильтры">
         {(
           [
-            ['status', 'Статус', LEAD_STATUS_LABELS],
+            ['status', 'Статус', statusOptions],
             ['sourceGroup', 'Источник', SOURCE_GROUP_LABELS],
             ['leadType', 'Тип лида', LEAD_TYPE_LABELS],
           ] as const
@@ -124,7 +131,6 @@ export default function LeadsPage() {
                 </thead>
                 <tbody>
                   {d.items.map((l) => {
-                    const st = statusOfStage(l.stage);
                     const ig = l.contactInstagramUsername;
                     const handle = ig ? `@${ig}` : null;
                     const sla = l.slaBreachedAt && !l.firstHumanActionAt;
@@ -150,9 +156,7 @@ export default function LeadsPage() {
                           </div>
                         </td>
                         <td>
-                          <Badge tone={LEAD_STATUS_TONE[st]} className="status">
-                            {LEAD_STATUS_LABELS[st]}
-                          </Badge>
+                          <LeadStatusBadge stage={l.stage} customStatusId={l.customStatusId} statuses={statuses.data?.items} />
                         </td>
                         <td>{SOURCE_GROUP_LABELS[sourceGroupOf(l.firstSource)]}</td>
                         <td>{LEAD_TYPE_LABELS[l.leadType] ?? '—'}</td>

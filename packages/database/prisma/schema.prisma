@@ -532,6 +532,8 @@ model Lead {
   stateHash          String?   @map("state_hash")
   /// Tanlangan turoperator (yetkazib beruvchi). Reklama manbasi — firstSource — bilan aralashmaydi.
   tourOperatorId     String?   @map("tour_operator_id") @db.Uuid
+  /// Administrator qo'shgan status («Настройки → Статусы»). Faqat ochiq lidda (bosqich CONTACTED); bosqich o'zgarganda tozalanadi.
+  customStatusId     String?   @map("custom_status_id") @db.Uuid
   /// Reklama dalili (Instagram Direct: Meta referral source=ADS yoki ad_id). Birinchi dalil saqlanadi, keyin o'zgartirilmaydi; firstSource'ga tegmaydi.
   adReferralAt       DateTime? @map("ad_referral_at") @db.Timestamptz(3)
   adReferral         Json?     @map("ad_referral")
@@ -549,6 +551,7 @@ model Lead {
   @@index([companyId, createdAt])
   @@index([companyId, tourOperatorId])
   @@index([companyId, adReferralAt])
+  @@index([companyId, customStatusId])
   @@map("leads")
 }
 
@@ -1231,4 +1234,23 @@ model PiiTombstone {
 
   @@unique([companyId, contactId])
   @@map("pii_tombstones")
+}
+
+/// Administrator qo'shgan lid statusi («Настройки → Статусы»). O'chirilmaydi — arxivlanadi; arxivdagi status yangi tanlovga chiqmaydi.
+model LeadStatus {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  /// green | blue | teal | purple | pink | orange | red | gray
+  color     String   @default("blue")
+  sortOrder Int      @default(0) @map("sort_order")
+  /// active | archived
+  status    String   @default("active")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@map("lead_statuses")
 }

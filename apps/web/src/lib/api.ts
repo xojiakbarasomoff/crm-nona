@@ -173,6 +173,19 @@ export const STAGE_LABELS: Record<string, string> = {
 export const LEAD_STATUS_LABELS: Record<string, string> = { NEW: 'Новый', IN_PROGRESS: 'В работе', SOLD: 'Продано', CANCELLED: 'Отменён', NO_ANSWER: 'Нет ответа', CALLBACK: 'Перезвонить', OFFICE: 'Офис' };
 export const LEAD_STATUS_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'bad' | 'info' | 'blue'> = { NEW: 'ok', IN_PROGRESS: 'warn', SOLD: 'ok', CANCELLED: 'neutral', NO_ANSWER: 'bad', CALLBACK: 'info', OFFICE: 'blue' };
 export const statusOfStage = (stage: string) => (stage === 'NEW' ? 'NEW' : stage === 'WON' ? 'SOLD' : stage === 'LOST' ? 'CANCELLED' : stage === 'NO_ANSWER' ? 'NO_ANSWER' : stage === 'CALLBACK' ? 'CALLBACK' : stage === 'OFFICE' ? 'OFFICE' : 'IN_PROGRESS');
+/** Статус, добавленный администратором («Настройки → Статусы»). Лид при этом в работе; показывается название и цвет статуса. */
+export interface CustomLeadStatus {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  status: 'active' | 'archived';
+  version: number;
+}
+export const CUSTOM_STATUS_COLOR_LABELS: Record<string, string> = { green: 'Зелёный', blue: 'Синий', teal: 'Бирюзовый', purple: 'Фиолетовый', pink: 'Розовый', orange: 'Оранжевый', red: 'Красный', gray: 'Серый' };
+export const useLeadStatuses = () => useApi<{ items: CustomLeadStatus[] }>('/api/v1/lead-statuses');
+/** Значение статуса для списков выбора: стандартный ключ или «c:<id>» для статуса из настроек. */
+export const statusValue = (stage: string, customStatusId?: string | null) => (customStatusId ? `c:${customStatusId}` : statusOfStage(stage));
 export const LEAD_TYPE_LABELS: Record<string, string> = { NEW: 'Новый', REFERRAL: 'По рекомендации', REPEAT: 'Повторный' };
 /** Источник лида: Instagram Direct / Реклама / Вручную. */
 export const SOURCE_GROUP_LABELS: Record<string, string> = { DIRECT: 'Instagram Direct', ADS: 'Реклама', MANUAL: 'Вручную' };

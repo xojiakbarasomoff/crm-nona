@@ -193,3 +193,9 @@ export function detectAnomaly(observedStage: Stage, facts: LeadFacts): MissingFi
 export function automationKey(entityId: string, rule: string, transitionId: string): string {
   return `${entityId}:${rule}:${transitionId}`;
 }
+
+/** Administrator qo'shadigan statuslar uchun ranglar (kalit bazada saqlanadi, ko'rinishi — interfeysda). */
+export const CUSTOM_STATUS_COLORS = ['green', 'blue', 'teal', 'purple', 'pink', 'orange', 'red', 'gray'] as const;
+export type CustomStatusColor = (typeof CUSTOM_STATUS_COLORS)[number];
+/** Qo'shimcha status «ochiq» lid yorlig'i: lid shu bosqichda turadi (interfeysda «В работе» o'rnida). */
+export const CUSTOM_STATUS_STAGE: Stage = 'CONTACTED';
