@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { fmtDate, localToDmyHm, parseDmy, parseDmyHm, type ApiError, type Loadable } from '../lib/api';
+import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE, fmtDate, localToDmyHm, parseDmy, parseDmyHm, statusOfStage, type ApiError, type CustomLeadStatus, type Loadable } from '../lib/api';
 import { Icon } from './icons';
 
 export function Loading({ label = 'Загрузка…' }: { label?: string }) {
@@ -55,6 +55,20 @@ export function StaleNotice({ error, loadedAt }: { error: ApiError; loadedAt: Da
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: 'neutral' | 'ok' | 'warn' | 'bad' | 'info' | 'blue'; children: ReactNode; className?: string }) {
   return <span className={`badge ${tone}${className ? ` ${className}` : ''}`}>{children}</span>;
+}
+
+/** Статус лида: стандартный (по этапу) или добавленный администратором (название и цвет из настроек). */
+export function LeadStatusBadge({ stage, customStatusId, statuses }: { stage: string; customStatusId?: string | null; statuses?: CustomLeadStatus[] | null }) {
+  if (customStatusId) {
+    const c = statuses?.find((s) => s.id === customStatusId);
+    return <span className={`badge status c-${c?.color ?? 'gray'}`}>{c?.name ?? '…'}</span>;
+  }
+  const st = statusOfStage(stage);
+  return (
+    <Badge tone={LEAD_STATUS_TONE[st]} className="status">
+      {LEAD_STATUS_LABELS[st]}
+    </Badge>
+  );
 }
 
 /** «Таргет»: клиент пришёл в Direct из рекламы — только по данным Meta (referral ADS / ad_id). Источник Instagram Direct не меняется. */

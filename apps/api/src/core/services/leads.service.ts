@@ -5,6 +5,8 @@ import {
   can,
   channelsOfSourceGroup,
   checkTransition,
+  CUSTOM_STATUS_STAGE,
+  LEAD_STATUS_LABELS_RU,
   isClosed,
   stageOfStatus,
   stagesOfStatus,
@@ -170,7 +172,7 @@ export class LeadsService {
 
   // ---------------- Web actions ----------------
 
-  async list(actor: UserActor, q: { stage?: Stage; status?: LeadStatus; sourceGroup?: LeadSourceGroup; leadType?: LeadType; ownerId?: string; source?: Channel; search?: string; fromAd?: 'true'; deleted?: 'true'; cursor?: string; limit: number }) {
+  async list(actor: UserActor, q: { stage?: Stage; status?: LeadStatus; customStatusId?: string; sourceGroup?: LeadSourceGroup; leadType?: LeadType; ownerId?: string; source?: Channel; search?: string; fromAd?: 'true'; deleted?: 'true'; cursor?: string; limit: number }) {
     // «Удалённые»: faqat administrator (tiklash huquqi) ko'radi; boshqalar uchun so'rov rad etiladi.
     if (q.deleted) requireCap(actor, 'leads.restore');
     const search = q.search?.trim() ?? '';
@@ -194,7 +196,7 @@ export class LeadsService {
       if (contacts.length) searchOr.push({ contactId: { in: contacts.map((c) => c.id) } });
     }
     const where: Prisma.LeadWhereInput = leadWhere(actor, {
-      ...(q.stage ? { stage: q.stage } : q.status ? { stage: { in: stagesOfStatus(q.status) } } : {}),
+      ...(q.stage ? { stage: q.stage } : q.customStatusId ? { customStatusId: q.customStatusId } : q.status ? { stage: { in: stagesOfStatus(q.status) }, customStatusId: null } : {}),
       ...(q.source ? { firstSource: q.source } : q.sourceGroup ? { firstSource: { in: channelsOfSourceGroup(q.sourceGroup) } } : {}),
       ...(q.leadType ? { leadType: q.leadType } : {}),
       ...(q.ownerId && actor.role !== 'MANAGER' ? { ownerId: q.ownerId } : {}),
@@ -205,7 +207,7 @@ export class LeadsService {
     // List view: only the columns the table needs (less mapping work per row).
     const rows = await this.d.prisma.lead.findMany({
       where,
-      select: { id: true, name: true, stage: true, leadType: true, firstSource: true, createdAt: true, ownerId: true, anomaly: true, slaBreachedAt: true, firstHumanActionAt: true, contactId: true, version: true, adReferralAt: true, deletedAt: true },
+      select: { id: true, name: true, stage: true, leadType: true, firstSource: true, createdAt: true, ownerId: true, customStatusId: true, anomaly: true, slaBreachedAt: true, firstHumanActionAt: true, contactId: true, version: true, adReferralAt: true, deletedAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: q.limit + 1,
       ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
@@ -276,16 +278,36 @@ export class LeadsService {
    * Упрощённая смена статуса (Новый / В работе / Продано / Отменён / Нет ответа). Хранится в прежнем поле stage,
    * поэтому история и продажи не теряются. Повторное сохранение того же статуса ничего не меняет.
    */
-  async changeStatus(actor: UserActor, id: string, version: number, status: LeadStatus) {
+  async changeStatus(actor: UserActor, id: string, version: number, input: { status?: LeadStatus; customStatusId?: string }) {
     requireCap(actor, 'leads.work');
+    const { status, customStatusId } = input;
     const result = await this.d.prisma.$transaction(async (tx) => {
       const lead = assertFound(await tx.lead.findFirst({ where: leadWhere(actor, { id }) }), 'Лид');
       if (!canEditRecord(actor, lead.ownerId)) throw forbidden();
       if (lead.version !== version) throw conflict('VERSION_CONFLICT', 'Лид был изменён другим пользователем. Обновите страницу.');
-      if (statusOfStage(lead.stage) === status) return { lead, ownerId: lead.ownerId };
-      const target = stageOfStatus(status);
       const now = this.d.clock.now();
-      await this.moveStage(tx, actor, lead, target, now, { reason: null, returnStage: null, firstAction: !lead.firstHumanActionAt });
+      const current = lead.customStatusId ? await tx.leadStatus.findFirst({ where: { companyId: lead.companyId, id: lead.customStatusId } }) : null;
+      const currentLabel = current?.name ?? LEAD_STATUS_LABELS_RU[statusOfStage(lead.stage)];
+      // Administrator qo'shgan status: lid ochiq «В работе» bosqichida turadi, ustidan shu yorliq ko'rsatiladi.
+      if (customStatusId) {
+        if (lead.customStatusId === customStatusId) return { lead, ownerId: lead.ownerId };
+        const target = await tx.leadStatus.findFirst({ where: { companyId: lead.companyId, id: customStatusId, status: 'active' } });
+        if (!target) throw unprocessable('LEAD_STATUS_INVALID', 'Этот статус недоступен — обновите страницу', { customStatusId: 'invalid' });
+        if (isClosed(lead.stage)) throw unprocessable('CLOSED_REQUIRES_REOPEN', 'Сначала откройте лид заново: выберите «В работе»');
+        if (lead.stage !== CUSTOM_STATUS_STAGE) await this.moveStage(tx, actor, lead, CUSTOM_STATUS_STAGE, now, { reason: null, returnStage: null, firstAction: !lead.firstHumanActionAt });
+        await tx.lead.update({ where: { id }, data: { customStatusId: target.id, version: { increment: 1 }, ...(lead.firstHumanActionAt ? {} : { firstHumanActionAt: now }) } });
+        await this.recordCustomStatusChange(tx, actor, lead, currentLabel, target.name, now, { from: lead.customStatusId, to: target.id });
+        return { lead: await tx.lead.findUniqueOrThrow({ where: { id } }), ownerId: lead.ownerId };
+      }
+      const s = status!;
+      if (statusOfStage(lead.stage) === s) {
+        if (!lead.customStatusId) return { lead, ownerId: lead.ownerId };
+        // Qo'shimcha statusdan «В работе»ga: bosqich o'sha, faqat yorliq olinadi.
+        await tx.lead.update({ where: { id }, data: { customStatusId: null, version: { increment: 1 } } });
+        await this.recordCustomStatusChange(tx, actor, lead, currentLabel, LEAD_STATUS_LABELS_RU[s], now, { from: lead.customStatusId, to: null });
+        return { lead: await tx.lead.findUniqueOrThrow({ where: { id } }), ownerId: lead.ownerId };
+      }
+      await this.moveStage(tx, actor, lead, stageOfStatus(s), now, { reason: lead.customStatusId ? `${currentLabel} → ${LEAD_STATUS_LABELS_RU[s]}` : null, returnStage: null, firstAction: !lead.firstHumanActionAt });
       return { lead: await tx.lead.findUniqueOrThrow({ where: { id } }), ownerId: lead.ownerId };
     });
     await publishEvent(this.d.redis, { companyId: actor.companyId, entityType: 'lead', entityId: id, ownerId: result.ownerId, kind: 'updated' });
@@ -373,6 +395,14 @@ export class LeadsService {
   }
 
   /** Общая часть смены этапа: сам лид, событие, аудит и побочные эффекты (отмена задач, заказ, повторный контакт). */
+  /** Qo'shimcha status almashinuvi: lid tarixida «Статус изменён (eski → yangi)» va audit. */
+  private async recordCustomStatusChange(tx: Tx, actor: Actor, lead: Lead, fromLabel: string, toLabel: string, now: Date, ids: { from: string | null; to: string | null }) {
+    await tx.leadEvent.create({
+      data: { companyId: lead.companyId, leadId: lead.id, kind: 'status_change', reason: `${fromLabel} → ${toLabel}`, origin: 'local', actorId: actor.type === 'user' ? actor.id : null, effectiveAt: now, observedAt: now },
+    });
+    await audit(tx, actor, { entityType: 'lead', entityId: lead.id, action: 'custom_status_changed', oldValue: { customStatusId: ids.from, label: fromLabel }, newValue: { customStatusId: ids.to, label: toLabel } });
+  }
+
   private async moveStage(
     tx: Tx,
     actor: Actor,
@@ -383,6 +413,8 @@ export class LeadsService {
   ) {
     const data: Prisma.LeadUncheckedUpdateInput = {
       stage: target,
+      // Bosqich o'zgarganda administrator qo'shgan status tozalanadi (masalan, «Продажа» blokidan «Продано»).
+      customStatusId: null,
       returnStage: o.returnStage,
       stateHash: leadStateHash({ stage: target, ownerId: lead.ownerId }),
       version: { increment: 1 },

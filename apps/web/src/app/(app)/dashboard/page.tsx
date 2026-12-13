@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type MouseEvent } from 'react';
-import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE, SALE_SERVICE_LABELS, SOURCE_GROUP_LABELS, SOURCE_LABELS, fmtDate, fmtDateTime, isoToDmy, parseDmy, sourceGroupOf, statusOfStage, useApi } from '../../../lib/api';
-import { Async, Badge, DateInput, Field, InstagramIconLink, Initials, TargetBadge } from '../../../components/ui';
+import { SALE_SERVICE_LABELS, SOURCE_GROUP_LABELS, SOURCE_LABELS, fmtDate, fmtDateTime, isoToDmy, parseDmy, sourceGroupOf, useApi, useLeadStatuses } from '../../../lib/api';
+import { Async, Badge, DateInput, Field, InstagramIconLink, Initials, LeadStatusBadge, TargetBadge } from '../../../components/ui';
 import { Icon, type IconName } from '../../../components/icons';
 import { money } from '../../../lib/format';
 import { canDo, useMe } from '../../../components/shell';
@@ -275,6 +275,7 @@ interface DashLead {
   id: string;
   name: string;
   stage: string;
+  customStatusId?: string | null;
   source: string;
   ownerId: string | null;
   createdAt: string;
@@ -290,6 +291,7 @@ function DashLeads({ query }: { query: string }) {
   // «Только из рекламы» сужает только эту таблицу (вместе с периодом и фильтрами отчёта); KPI не меняются.
   const [fromAd, setFromAd] = useState(false);
   const res = useApi<{ total: number; truncated: boolean; items: DashLead[] }>(`/api/v1/dashboard/leads?${query}${fromAd ? '&fromAd=true' : ''}`, { reset: true });
+  const statuses = useLeadStatuses();
   const team = useApi<{ items: Array<{ id: string; fullName: string }> }>('/api/v1/team');
   const owner = (id: string | null) => team.data?.items.find((u) => u.id === id)?.fullName ?? (id ? '—' : 'Не назначен');
   return (
@@ -326,7 +328,6 @@ function DashLeads({ query }: { query: string }) {
             </thead>
             <tbody>
               {res.data.items.map((l) => {
-                const st = statusOfStage(l.stage);
                 const handle = l.instagramUsername ? `@${l.instagramUsername}` : null;
                 const name = l.contactName && l.contactName !== 'Instagram mijoz' ? l.contactName : (handle ?? l.name);
                 const sub = [handle && handle !== name ? handle : null, l.telegramUsername ? `Telegram @${l.telegramUsername}` : null].filter(Boolean).join(' · ');
@@ -352,9 +353,7 @@ function DashLeads({ query }: { query: string }) {
                       </div>
                     </td>
                     <td>
-                      <Badge tone={LEAD_STATUS_TONE[st]} className="status">
-                        {LEAD_STATUS_LABELS[st]}
-                      </Badge>
+                      <LeadStatusBadge stage={l.stage} customStatusId={l.customStatusId} statuses={statuses.data?.items} />
                     </td>
                     <td>{SOURCE_GROUP_LABELS[sourceGroupOf(l.source)]}</td>
                     <td>{owner(l.ownerId)}</td>

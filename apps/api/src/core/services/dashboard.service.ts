@@ -127,14 +127,14 @@ export class DashboardService {
     if (f.from > f.to) throw unprocessable('DATE_RANGE_INVALID', 'Дата начала не может быть позже даты окончания', { from: 'after_to' });
     const { start, end } = companyDateRangeToUtc(f.from, f.to, company.timezone);
     const where: Prisma.LeadWhereInput = { ...this.leadScope(actor, f), createdAt: { gte: start, lt: end }, ...(f.fromAd ? { OR: [{ adReferralAt: { not: null } }, { firstSource: { in: channelsOfSourceGroup('ADS') as Channel[] } }] } : {}) };
-    const [total, rows] = await Promise.all([this.d.prisma.lead.count({ where }), this.d.prisma.lead.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true, name: true, stage: true, firstSource: true, ownerId: true, createdAt: true, contactId: true, adReferralAt: true } })]);
+    const [total, rows] = await Promise.all([this.d.prisma.lead.count({ where }), this.d.prisma.lead.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true, name: true, stage: true, customStatusId: true, firstSource: true, ownerId: true, createdAt: true, contactId: true, adReferralAt: true } })]);
     const contacts = await this.d.prisma.contact.findMany({ where: { companyId: actor.companyId, id: { in: [...new Set(rows.map((r) => r.contactId))] } }, select: { id: true, fullName: true, instagramUsername: true, telegramUsername: true } });
     const byId = new Map(contacts.map((c) => [c.id, c]));
     return {
       total,
       truncated: total > rows.length,
       range: { from: f.from, to: f.to, timezone: company.timezone },
-      items: rows.map((r) => ({ id: r.id, name: r.name, stage: r.stage, source: r.firstSource, ownerId: r.ownerId, createdAt: r.createdAt, fromAd: !!r.adReferralAt, contactName: byId.get(r.contactId)?.fullName ?? null, instagramUsername: byId.get(r.contactId)?.instagramUsername ?? null, telegramUsername: byId.get(r.contactId)?.telegramUsername ?? null })),
+      items: rows.map((r) => ({ id: r.id, name: r.name, stage: r.stage, customStatusId: r.customStatusId, source: r.firstSource, ownerId: r.ownerId, createdAt: r.createdAt, fromAd: !!r.adReferralAt, contactName: byId.get(r.contactId)?.fullName ?? null, instagramUsername: byId.get(r.contactId)?.instagramUsername ?? null, telegramUsername: byId.get(r.contactId)?.telegramUsername ?? null })),
     };
   }
 

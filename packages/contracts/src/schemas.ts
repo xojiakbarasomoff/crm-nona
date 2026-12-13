@@ -43,7 +43,7 @@ export const RenameUserSchema = z.object({ fullName: z.string().trim().min(1).ma
 export const BlockUserSchema = z.object({ successorId: id.nullable() }).strict();
 
 export const PaginationQuery = z.object({ cursor: id.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) });
-export const LeadListQuery = PaginationQuery.extend({ stage: STAGE.optional(), status: z.enum(['NEW', 'IN_PROGRESS', 'SOLD', 'CANCELLED', 'NO_ANSWER', 'CALLBACK', 'OFFICE']).optional(), sourceGroup: z.enum(['DIRECT', 'ADS', 'MANUAL']).optional(), leadType: z.enum(['NEW', 'REFERRAL', 'REPEAT']).optional(), ownerId: id.optional(), source: CHANNEL.optional(), search: z.string().max(100).optional(), fromAd: z.enum(['true']).optional(), deleted: z.enum(['true']).optional() }).strict();
+export const LeadListQuery = PaginationQuery.extend({ stage: STAGE.optional(), status: z.enum(['NEW', 'IN_PROGRESS', 'SOLD', 'CANCELLED', 'NO_ANSWER', 'CALLBACK', 'OFFICE']).optional(), sourceGroup: z.enum(['DIRECT', 'ADS', 'MANUAL']).optional(), leadType: z.enum(['NEW', 'REFERRAL', 'REPEAT']).optional(), ownerId: id.optional(), source: CHANNEL.optional(), search: z.string().max(100).optional(), customStatusId: id.optional(), fromAd: z.enum(['true']).optional(), deleted: z.enum(['true']).optional() }).strict();
 
 export const RequirementsSchema = z
   .object({
@@ -105,7 +105,17 @@ export const ContactEditSchema = z
 export const StageChangeSchema = z.object({ version: z.number().int(), stage: STAGE, reason: z.string().max(1000).optional() }).strict().openapi('StageChange');
 export const LEAD_STATUS = z.enum(['NEW', 'IN_PROGRESS', 'SOLD', 'CANCELLED', 'NO_ANSWER', 'CALLBACK', 'OFFICE']);
 /** Упрощённый статус лида (Новый / В работе / Продано / Отменён / Нет ответа). */
-export const LeadStatusSchema = z.object({ version: z.number().int(), status: LEAD_STATUS }).strict().openapi('LeadStatusChange');
+export const LeadStatusSchema = z
+  .object({ version: z.number().int(), status: LEAD_STATUS.optional(), customStatusId: id.optional() })
+  .strict()
+  .refine((v) => (v.status ? 1 : 0) + (v.customStatusId ? 1 : 0) === 1, { message: 'Укажите либо стандартный статус, либо статус из настроек' })
+  .openapi('LeadStatusChange');
+export const CUSTOM_STATUS_COLOR = z.enum(['green', 'blue', 'teal', 'purple', 'pink', 'orange', 'red', 'gray']);
+export const LeadCustomStatusCreateSchema = z.object({ name: z.string().trim().min(1).max(40), color: CUSTOM_STATUS_COLOR.default('blue') }).strict().openapi('LeadCustomStatusCreate');
+export const LeadCustomStatusPatchSchema = z
+  .object({ version: z.number().int(), name: z.string().trim().min(1).max(40).optional(), color: CUSTOM_STATUS_COLOR.optional(), sortOrder: z.number().int().min(0).max(1000).optional(), status: z.enum(['active', 'archived']).optional() })
+  .strict()
+  .openapi('LeadCustomStatusPatch');
 /** Основные данные лида: тип и заметка (имя/телефон/Telegram — через /contact). */
 export const LeadBasicsSchema = z.object({ leadType: z.enum(['NEW', 'REFERRAL', 'REPEAT']).optional(), note: z.string().max(4000).nullable().optional() }).strict().openapi('LeadBasics');
 /** Блок «Продажа» в карточке лида. Суммы — в одной валюте; пустая себестоимость = неизвестна (не 0). */

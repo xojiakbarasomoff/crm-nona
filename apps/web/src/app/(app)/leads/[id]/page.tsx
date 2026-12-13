@@ -8,7 +8,6 @@ import {
   isoToTashkentLocal,
   LEAD_STATUS_LABELS,
   leadsListHref,
-  LEAD_STATUS_TONE,
   LEAD_TYPE_LABELS,
   newKey,
   SALE_SERVICE_LABELS,
@@ -16,12 +15,15 @@ import {
   SOURCE_LABELS,
   sourceGroupOf,
   STAGE_LABELS,
+  statusValue,
   tashkentLocalToIso,
   useApi,
+  useLeadStatuses,
+  type CustomLeadStatus,
   type ApiError,
 } from '../../../../lib/api';
 import { CURRENCIES, fmtMoney, profitPreview } from '../../../../lib/format';
-import { Async, Badge, Field, FormError, Initials, InstagramIconLink, LocalDateTimeField, Section, TargetBadge } from '../../../../components/ui';
+import { Async, Badge, Field, FormError, Initials, InstagramIconLink, LeadStatusBadge, LocalDateTimeField, Section, TargetBadge } from '../../../../components/ui';
 import { Icon } from '../../../../components/icons';
 import { canDo, canWrite, useMe } from '../../../../components/shell';
 import { Attachments } from '../../../../components/attachments';
@@ -71,14 +73,14 @@ interface LeadDetail {
   inquiries: FormInquiry[];
   status: string;
   financeKept: { orders: number; payments: number };
-  lead: { id: string; name: string; stage: string; leadType: string; version: number; ownerId: string | null; firstSource: string; contactId: string; createdAt: string; note: string | null; deletedAt: string | null; adReferralAt: string | null; adReferral: { adId?: string | null; adTitle?: string | null; source?: string | null } | null };
+  lead: { id: string; name: string; stage: string; customStatusId: string | null; leadType: string; version: number; ownerId: string | null; firstSource: string; contactId: string; createdAt: string; note: string | null; deletedAt: string | null; adReferralAt: string | null; adReferral: { adId?: string | null; adTitle?: string | null; source?: string | null } | null };
   events: Array<{ id: string; kind: string; oldStage: string | null; newStage: string | null; oldOwnerId: string | null; newOwnerId: string | null; reason: string | null; effectiveAt: string }>;
   contact: { id: string; fullName: string | null; firstName: string | null; lastName: string | null; primaryPhone: string | null; telegramUsername: string | null; instagramUsername: string | null; instagramName: string | null } | null;
   sale: Sale | null;
   conversations: Conversation[];
 }
 
-const EVENT_LABELS: Record<string, string> = { created: 'Лид создан', stage_change: 'Смена статуса', reopened: 'Статус изменён', owner_change: 'Смена ответственного', deleted: 'Лид удалён', restored: 'Лид восстановлен' };
+const EVENT_LABELS: Record<string, string> = { created: 'Лид создан', stage_change: 'Смена статуса', status_change: 'Статус изменён', reopened: 'Статус изменён', owner_change: 'Смена ответственного', deleted: 'Лид удалён', restored: 'Лид восстановлен' };
 const statusOf = (stage: string) => (stage === 'NEW' ? 'Новый' : stage === 'WON' ? 'Продано' : stage === 'LOST' ? 'Отменён' : stage === 'NO_ANSWER' ? 'Нет ответа' : stage === 'CALLBACK' ? 'Перезвонить' : stage === 'OFFICE' ? 'Офис' : 'В работе');
 
 export default function LeadPage() {
@@ -87,6 +89,7 @@ export default function LeadPage() {
   const router = useRouter();
   const state = useApi<LeadDetail>(`/api/v1/leads/${id}`, { pollMs: 15_000 });
   const team = useApi<{ items: Array<{ id: string; fullName: string; role: string }> }>('/api/v1/team');
+  const statuses = useLeadStatuses();
   const [error, setError] = useState<ApiError | null>(null);
   const [editingContact, setEditingContact] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -123,9 +126,7 @@ export default function LeadPage() {
                 <h1>{displayName}</h1>
                 <div className="lead-head-meta">
                   <span className="badge-group" aria-label="Статус">
-                    <Badge tone={LEAD_STATUS_TONE[d.status]} className="status">
-                      {LEAD_STATUS_LABELS[d.status]}
-                    </Badge>
+                    <LeadStatusBadge stage={l.stage} customStatusId={l.customStatusId} statuses={statuses.data?.items} />
                   </span>
                   <span className="meta-item">
                     <span className="meta-label">Источник</span> {SOURCE_GROUP_LABELS[sourceGroupOf(l.firstSource)]}
@@ -250,7 +251,10 @@ export default function LeadPage() {
                   canReassign={canDo(me, 'leads.reassign') && !deleted}
                   team={team.data?.items ?? []}
                   ownerName={userName(l.ownerId)}
-                  onStatus={(status) => run(() => api(`/api/v1/leads/${id}/status`, { method: 'PATCH', body: { version: l.version, status } }))}
+                  customStatuses={statuses.data?.items ?? []}
+                  onStatus={(v) =>
+                    run(() => api(`/api/v1/leads/${id}/status`, { method: 'PATCH', body: v.startsWith('c:') ? { version: l.version, customStatusId: v.slice(2) } : { version: l.version, status: v } }))
+                  }
                   onBasics={(body) => run(() => api(`/api/v1/leads/${id}/basics`, { method: 'PATCH', body }))}
                   onSaveNote={async (note) => {
                     await api(`/api/v1/leads/${id}/basics`, { method: 'PATCH', body: { note } });
@@ -302,6 +306,7 @@ function LeadForm({
   canReassign,
   team,
   ownerName,
+  customStatuses,
   onStatus,
   onBasics,
   onSaveNote,
@@ -313,6 +318,7 @@ function LeadForm({
   canReassign: boolean;
   team: Array<{ id: string; fullName: string; role: string }>;
   ownerName: string;
+  customStatuses: CustomLeadStatus[];
   onStatus: (s: string) => void;
   onBasics: (b: { leadType?: string; note?: string | null }) => void;
   onSaveNote: (note: string | null) => Promise<void>;
@@ -373,12 +379,20 @@ function LeadForm({
           </select>
         </Field>
         <Field label="Статус" hint={d.status === 'NO_ANSWER' ? 'Клиент не отвечает' : undefined}>
-          <select value={d.status} disabled={!canStatus} onChange={(e) => onStatus(e.target.value)} aria-label="Статус">
+          <select value={statusValue(l.stage, l.customStatusId)} disabled={!canStatus} onChange={(e) => onStatus(e.target.value)} aria-label="Статус">
             {Object.entries(LEAD_STATUS_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
             ))}
+            {/* Статусы из «Настройки → Статусы»; скрытый статус остаётся видимым только у лида, где он уже выбран. */}
+            {customStatuses
+              .filter((s) => s.status === 'active' || s.id === l.customStatusId)
+              .map((s) => (
+                <option key={s.id} value={`c:${s.id}`}>
+                  {s.name}
+                </option>
+              ))}
           </select>
         </Field>
         <Field label="Ответственный">

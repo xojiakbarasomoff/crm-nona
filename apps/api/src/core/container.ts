@@ -27,6 +27,7 @@ import { ProcessingService } from './services/processing.service';
 import { RemindersService } from './services/reminders.service';
 import { SegmentsService } from './services/segments.service';
 import { SuppliersService } from './services/suppliers.service';
+import { LeadStatusesService } from './services/lead-statuses.service';
 import { WebhooksService } from './services/webhooks.service';
 
 export interface Core {
@@ -36,6 +37,7 @@ export interface Core {
   orders: OrdersService;
   segments: SegmentsService;
   suppliers: SuppliersService;
+  leadStatuses: LeadStatusesService;
   reminders: RemindersService;
   intake: IntakeService;
   processing: ProcessingService;
@@ -79,6 +81,7 @@ export function createCore(config: AppConfig, o: CoreOverrides = {}): Core {
     orders: new OrdersService(deps),
     segments: new SegmentsService(deps),
     suppliers: new SuppliersService(deps),
+    leadStatuses: new LeadStatusesService(deps),
     reminders: new RemindersService(deps),
     intake: new IntakeService(deps),
     processing: new ProcessingService(deps),

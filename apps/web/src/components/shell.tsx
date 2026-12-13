@@ -66,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav: Array<[string, string, boolean, string[]]> = [
     ['/dashboard', 'Панель управления', true, []],
     ['/leads', 'Лиды', true, ['/orders', '/contacts']],
-    ['/settings', 'Настройки', canDo(me, 'integrations.manage'), ['/suppliers', '/users', '/integrations', '/reminders', '/flights']],
+    ['/settings', 'Настройки', canDo(me, 'integrations.manage'), ['/suppliers', '/statuses', '/users', '/integrations', '/reminders', '/flights']],
   ];
   const isActive = (href: string, also: string[]) => [href, ...also].some((h) => pathname.startsWith(h));
   const unread = notifications.data?.items.filter((n) => !n.readAt).length ?? 0;
