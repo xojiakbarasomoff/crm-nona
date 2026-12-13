@@ -322,6 +322,8 @@ export const DashboardQuery = z
     currency: currency.optional(),
     /** «Только из рекламы»: faqat «Лиды за период» jadvaliga qo'llanadi (KPI va moliya hisobiga ta'sir qilmaydi). */
     fromAd: z.enum(['true']).optional(),
+    /** Status из настроек (напр. «Думает»): только для таблицы лидов; при нём период не применяется — показываются все такие лиды. */
+    customStatusId: id.optional(),
     bucket: z.enum(['day', 'week', 'month']).default('day'),
   })
   .strict()

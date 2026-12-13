@@ -290,14 +290,34 @@ function DashLeads({ query }: { query: string }) {
   const router = useRouter();
   // «Только из рекламы» сужает только эту таблицу (вместе с периодом и фильтрами отчёта); KPI не меняются.
   const [fromAd, setFromAd] = useState(false);
-  const res = useApi<{ total: number; truncated: boolean; items: DashLead[] }>(`/api/v1/dashboard/leads?${query}${fromAd ? '&fromAd=true' : ''}`, { reset: true });
+  // Status из настроек (напр. «Думает»): показывает ВСЕ лиды с этим статусом, без учёта периода — чтобы о них не забывали.
+  const [customStatusId, setCustomStatusId] = useState<string | null>(null);
+  const res = useApi<{ total: number; truncated: boolean; items: DashLead[] }>(`/api/v1/dashboard/leads?${query}${fromAd ? '&fromAd=true' : ''}${customStatusId ? `&customStatusId=${customStatusId}` : ''}`, { reset: true });
   const statuses = useLeadStatuses();
+  const quick = statuses.data?.items.filter((s) => s.status === 'active' || s.id === customStatusId) ?? [];
+  const picked = quick.find((s) => s.id === customStatusId);
   const team = useApi<{ items: Array<{ id: string; fullName: string }> }>('/api/v1/team');
   const owner = (id: string | null) => team.data?.items.find((u) => u.id === id)?.fullName ?? (id ? '—' : 'Не назначен');
   return (
     <section className="card table-card" aria-label="Лиды за период">
       <header className="card-head table-card-head">
-        <h2>Лиды за период</h2>
+        <h2>{picked ? `Лиды со статусом «${picked.name}»` : 'Лиды за период'}</h2>
+        {quick.length > 0 && (
+          <div className="status-quick" role="group" aria-label="Лиды по статусу">
+            {quick.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`badge status c-${s.color}${s.id === customStatusId ? ' active' : ''}`}
+                aria-pressed={s.id === customStatusId}
+                title={s.id === customStatusId ? 'Показать лиды за период' : `Все лиды со статусом «${s.name}» (за всё время)`}
+                onClick={() => setCustomStatusId(s.id === customStatusId ? null : s.id)}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="check-filter">
           <input type="checkbox" checked={fromAd} onChange={(e) => setFromAd(e.target.checked)} />
           Только из рекламы
@@ -313,7 +333,7 @@ function DashLeads({ query }: { query: string }) {
           </button>
         </div>
       )}
-      {res.data && res.data.items.length === 0 && <div className="state empty table-card-state">За выбранный период данных нет</div>}
+      {res.data && res.data.items.length === 0 && <div className="state empty table-card-state">{picked ? `Лидов со статусом «${picked.name}» нет` : 'За выбранный период данных нет'}</div>}
       {res.data && res.data.items.length > 0 && (
         <div className="table-wrap">
           <table className="leads-table">
